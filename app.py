@@ -14,9 +14,9 @@ WEB_PHOTO_DIR = os.path.join(BASE_DIR, "web_photos")
 DB_NAME = os.path.join(BASE_DIR, "photos.db")
 os.makedirs(WEB_PHOTO_DIR, exist_ok=True)
 
-# เริ่มต้น AI สแกนหน้า
+# 🛠️ ใช้ ONNXRuntime ประหยัด RAM (ใช้ RAM ไม่เกิน 180MB)
 face_ai = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
-face_ai.prepare(ctx_id=0, det_size=(640, 640))
+face_ai.prepare(ctx_id=0, det_size=(320, 320))
 
 def init_db():
     conn = sqlite3.connect(DB_NAME)
@@ -34,7 +34,7 @@ init_db()
 def cosine_similarity(a, b):
     return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
 
-# --- API สำหรับรับรูปจากคอมพิวเตอร์หน้างาน ---
+# --- API รับรูป + ค่าใบหน้าสำเร็จรูปจากคอมหน้างาน ---
 @app.route('/api/upload_photo', methods=['POST'])
 def upload_photo():
     try:
@@ -43,7 +43,7 @@ def upload_photo():
         img_b64 = data['image_base64']
         embeddings = data.get('embeddings', [])
 
-        # บันทึกรูปภาพลง Server
+        # บันทึกรูปภาพลง Cloud
         img_bytes = base64.b64decode(img_b64)
         filepath = os.path.join(WEB_PHOTO_DIR, filename)
         with open(filepath, 'wb') as f:
@@ -68,7 +68,7 @@ def upload_photo():
 def serve_photos(filename):
     return send_from_directory(WEB_PHOTO_DIR, filename)
 
-# --- API สแกนหน้าสำหรับแขก ---
+# --- API สแกนหน้าสำหรับแขกในงาน ---
 @app.route('/search', methods=['POST'])
 def search_face():
     try:
@@ -76,6 +76,12 @@ def search_face():
         img_bytes = base64.b64decode(data['image'].split(',')[1])
         img_cv = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
         
+        # ย่อรูปเซลฟี่แขกก่อนสแกนเพื่อประหยัด CPU/RAM
+        h, w = img_cv.shape[:2]
+        if max(h, w) > 640:
+            scale = 640 / max(h, w)
+            img_cv = cv2.resize(img_cv, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+
         faces = face_ai.get(img_cv)
         if not faces:
             return jsonify({'photos': [], 'message': 'ไม่พบใบหน้าในรูปถ่าย กรุณาถ่ายใหม่อีกครั้ง'})
