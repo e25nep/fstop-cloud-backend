@@ -2,8 +2,9 @@ FROM python:3.10-slim
 
 WORKDIR /app
 
-# เปลี่ยนจาก libgl1-mesa-glx เป็น libgl1
+# เพิ่ม build-essential เพื่อติดตั้ง g++ สำหรับคอมไพล์ insightface
 RUN apt-get update && apt-get install -y \
+    build-essential \
     libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt-get/lists/*
